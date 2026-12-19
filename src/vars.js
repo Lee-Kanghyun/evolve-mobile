@@ -1313,7 +1313,8 @@ if (!global['settings']){
         q_merge: 'merge_nearby',
         cLabels: true,
         theme: 'gruvboxDark',
-        locale: 'en-US',
+        locale: 'ko-KR',
+        speedMult: 1,
         icon: 'star'
     };
 }
@@ -1488,7 +1489,10 @@ if (!global.settings['showAchieve']){
     global.settings['showAchieve'] = false;
 }
 if (!global.settings['locale']){
-    global.settings['locale'] = 'en-US';
+    global.settings['locale'] = 'ko-KR';
+}
+if (!global.settings['speedMult'] || global.settings.speedMult < 1 || global.settings.speedMult > 100){
+    global.settings['speedMult'] = 1;
 }
 if (typeof global.settings.pause === 'undefined'){
     global.settings['pause'] = false;
@@ -2270,7 +2274,7 @@ window.soft_reset = function reset(source){
     window.location.reload();
 }
 
-export var webWorker = { w: false, s: false, mt: 250, midRatio: 4, longRatio: 20 };
+export var webWorker = { w: false, s: false, mt: 250, midRatio: 4, longRatio: 20, ticksPerBeat: 1 };
 export var intervals = {};
 
 export function clearSavedMessages(){

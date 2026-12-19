@@ -1,0 +1,352 @@
+import { global, keyMap, sizeApproximation } from './vars.js';
+import { setGameSpeed, clearPopper, isMobileViewport } from './functions.js';
+import { loadTab } from './index.js';
+
+const SPEEDS = [1, 2, 5, 10, 25, 50, 100];
+const QUICK_SPEEDS = [1, 10, 50, 100];
+const MULTIPLIERS = [1, 10, 25, 100];
+
+let currentView = 'main'; // 'main' | 'resources' | 'logs' | 'settings'
+let prevNonSettingsTab = 0;
+let lastSeenLogCount = 0;
+let tickerTimer = null;
+
+function applyKeyMultiplier(mult){
+    keyMap.x10 = (mult === 10);
+    keyMap.x25 = (mult === 25);
+    keyMap.x100 = (mult === 100);
+    if (mult > 1){
+        global.settings.mKeys = true;
+    }
+    const btn = $('#mBtnMult');
+    btn.text(`×${mult}`);
+    btn.toggleClass('is-active', mult > 1);
+}
+
+function getCurrentMultiplier(){
+    if (keyMap.x100) return 100;
+    if (keyMap.x25) return 25;
+    if (keyMap.x10) return 10;
+    return 1;
+}
+
+function updateSpeedUI(speed){
+    const s = Number(speed) || 1;
+    $('#mobileQuickBar .m-speed-chip').each(function(){
+        const val = Number($(this).data('speed'));
+        $(this).toggleClass('is-active', val === s);
+    });
+    const moreBtn = $('#mBtnSpeedMore');
+    if (!QUICK_SPEEDS.includes(s)){
+        moreBtn.text(`${s}x`).addClass('is-active');
+    } else {
+        moreBtn.text('배속').removeClass('is-active');
+    }
+    $('#mobileSpeedGrid .m-speed-opt').each(function(){
+        $(this).toggleClass('is-active', Number($(this).data('speed')) === s);
+    });
+    $('#settingsSpeedCard .m-speed-opt').each(function(){
+        $(this).toggleClass('is-active', Number($(this).data('speed')) === s);
+    });
+}
+
+function setMobileView(view){
+    if (view === 'settings'){
+        if (global.settings.civTabs !== 7){
+            prevNonSettingsTab = global.settings.civTabs;
+        }
+        global.settings.civTabs = 7;
+        if (!global.settings.tabLoad){
+            loadTab(7);
+        }
+    } else if (view === 'main' && global.settings.civTabs === 7){
+        let fallback = prevNonSettingsTab;
+        if (fallback === 7 || fallback === undefined){
+            fallback = global.settings.showCiv ? 1 : 0;
+        }
+        global.settings.civTabs = fallback;
+        if (!global.settings.tabLoad){
+            loadTab(fallback);
+        }
+    }
+
+    currentView = view;
+    const body = $('body');
+    body.removeClass('mobile-view-main mobile-view-resources mobile-view-logs mobile-view-settings');
+    body.addClass(`mobile-view-${view}`);
+
+    $('#mobileBottomNav .m-nav-btn').removeClass('is-active');
+    $(`#mobileBottomNav .m-nav-btn[data-view="${view}"]`).addClass('is-active');
+
+    if (view === 'logs'){
+        lastSeenLogCount = $('#msgQueueLog p').length;
+        $('#mLogBadge').hide();
+    }
+
+    const showTicker = (view === 'main');
+    $('#mobileResTicker').toggle(showTicker);
+
+    clearPopper();
+    updateLayoutOffsets();
+}
+
+function updateLayoutOffsets(){
+    if (!isMobileViewport()){
+        document.documentElement.style.removeProperty('--m-top-offset');
+        return;
+    }
+    const topBarH = $('#topBar').outerHeight() || 36;
+    const quickBarH = $('#mobileQuickBar').outerHeight() || 40;
+    const tickerVisible = $('#mobileResTicker').is(':visible');
+    const tickerH = tickerVisible ? ($('#mobileResTicker').outerHeight() || 32) : 0;
+    document.documentElement.style.setProperty('--m-top-offset', `${topBarH + quickBarH + tickerH}px`);
+    document.documentElement.style.setProperty('--m-topbar-h', `${topBarH}px`);
+}
+
+function updateResourceTicker(){
+    if (!isMobileViewport() || currentView !== 'main'){
+        return;
+    }
+    const ticker = $('#mobileResTicker');
+    if (ticker.length === 0) return;
+
+    const items = [];
+    const resKeys = Object.keys(global.resource || {});
+    for (let i = 0; i < resKeys.length; i++){
+        const key = resKeys[i];
+        const r = global.resource[key];
+        if (!r || !r.display) continue;
+        if (key === global.race.species && r.max <= 0) continue;
+        const name = r.name || key;
+        const amt = sizeApproximation(r.amount || 0, 1);
+        const maxStr = (r.max && r.max > 0) ? `/${sizeApproximation(r.max, 0)}` : '';
+        const diff = Number(r.diff) || 0;
+        let diffClass = '';
+        let diffStr = '';
+        if (diff > 0.005){
+            diffClass = 'pos';
+            diffStr = `+${sizeApproximation(diff, 1)}`;
+        } else if (diff < -0.005){
+            diffClass = 'neg';
+            diffStr = `${sizeApproximation(diff, 1)}`;
+        }
+        items.push(`<span class="m-res-pill" data-res="${key}"><span class="m-res-name">${name}</span><span class="m-res-val">${amt}${maxStr}</span>${diffStr ? `<span class="m-res-diff ${diffClass}">${diffStr}</span>` : ''}</span>`);
+        if (items.length >= 10) break;
+    }
+
+    if (items.length === 0){
+        ticker.html(`<span class="m-res-empty">자원을 모아 문명을 진화시키세요</span>`);
+    } else {
+        ticker.html(items.join(''));
+    }
+
+    // Check unread log indicator
+    const logCount = $('#msgQueueLog p').length;
+    if (currentView !== 'logs' && logCount > lastSeenLogCount){
+        $('#mLogBadge').show();
+    }
+}
+
+function toggleSpeedModal(forceState){
+    const sheet = $('#mobileSpeedSheet');
+    const shouldShow = typeof forceState === 'boolean' ? forceState : !sheet.hasClass('is-open');
+    sheet.toggleClass('is-open', shouldShow);
+}
+
+function injectSettingsSpeedCard(){
+    const settingsEl = $('#settings');
+    if (settingsEl.length === 0 || $('#settingsSpeedCard').length > 0){
+        return;
+    }
+    const optsHtml = SPEEDS.map(sp => `<button type="button" class="m-speed-opt" data-speed="${sp}">${sp}x</button>`).join('');
+    const card = $(`
+        <div id="settingsSpeedCard" class="m-settings-card">
+            <div class="m-settings-card-title">시간 배속 설정 (1x ~ 100x)</div>
+            <div class="m-settings-speed-grid">${optsHtml}</div>
+            <div class="m-settings-tip">
+                팁: 버튼을 길게 누르거나 상단 <strong>ⓘ 설명</strong>을 켜면 구매하지 않고 상세 정보와 비용을 볼 수 있습니다.
+            </div>
+        </div>
+    `);
+    settingsEl.prepend(card);
+    card.on('click', '.m-speed-opt', function(){
+        const sp = Number($(this).data('speed'));
+        setGameSpeed(sp);
+    });
+}
+
+export function initMobileUI(){
+    if ($('#mobileQuickBar').length > 0){
+        return;
+    }
+
+    window.evolveMobileInfoMode = false;
+
+    // 1. Mobile Quick Control Bar (right under #topBar)
+    const speedChips = QUICK_SPEEDS.map(sp =>
+        `<button type="button" class="m-chip m-speed-chip" data-speed="${sp}">${sp}x</button>`
+    ).join('');
+
+    const quickBar = $(`
+        <div id="mobileQuickBar" class="mobile-quick-bar">
+            <div class="m-quick-group m-speed-group">
+                ${speedChips}
+                <button type="button" id="mBtnSpeedMore" class="m-chip m-chip-subtle" title="모든 배속">배속</button>
+            </div>
+            <div class="m-quick-group m-tool-group">
+                <button type="button" id="mBtnMult" class="m-chip" title="구매 배수 (×1/×10/×25/×100)">×1</button>
+                <button type="button" id="mBtnQueue" class="m-chip" title="대기열 추가 모드 (Q)">Q</button>
+                <button type="button" id="mBtnInfo" class="m-chip m-chip-info" title="설명 보기 모드">ⓘ 설명</button>
+            </div>
+        </div>
+    `);
+
+    // 2. Mini Resource Ticker (only visible on main play screen)
+    const resTicker = $(`<div id="mobileResTicker" class="mobile-res-ticker"></div>`);
+
+    // 3. Speed Picker Sheet
+    const allSpeedBtns = SPEEDS.map(sp =>
+        `<button type="button" class="m-speed-opt" data-speed="${sp}">${sp}배속</button>`
+    ).join('');
+    const speedSheet = $(`
+        <div id="mobileSpeedSheet" class="mobile-speed-sheet">
+            <div class="m-sheet-backdrop"></div>
+            <div class="m-sheet-panel">
+                <div class="m-sheet-header">
+                    <span>시간 배속 선택</span>
+                    <button type="button" id="mSpeedSheetClose" class="m-sheet-close">✕</button>
+                </div>
+                <div id="mobileSpeedGrid" class="m-speed-grid">${allSpeedBtns}</div>
+                <div class="m-sheet-desc">배속을 높이면 자원 생산, 건설, 연구, 게임 날짜가 즉시 빨라집니다. (자동 저장은 부하 방지를 위해 3초 간격으로 유지됩니다.)</div>
+            </div>
+        </div>
+    `);
+
+    // 4. Bottom Navigation Bar
+    const bottomNav = $(`
+        <nav id="mobileBottomNav" class="mobile-bottom-nav" aria-label="모바일 메뉴">
+            <button type="button" class="m-nav-btn is-active" data-view="main">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+                <span>플레이</span>
+            </button>
+            <button type="button" class="m-nav-btn" data-view="resources">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+                <span>자원</span>
+            </button>
+            <button type="button" class="m-nav-btn" data-view="logs">
+                <span class="m-nav-icon-wrap">
+                    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+                    <span id="mLogBadge" class="m-log-badge" style="display:none;"></span>
+                </span>
+                <span>로그·대기열</span>
+            </button>
+            <button type="button" class="m-nav-btn" data-view="settings">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+                <span>설정</span>
+            </button>
+        </nav>
+    `);
+
+    $('#topBar').after(quickBar);
+    quickBar.after(resTicker);
+    $('body').append(speedSheet);
+    $('body').append(bottomNav);
+
+    injectSettingsSpeedCard();
+
+    // Event bindings
+    quickBar.on('click', '.m-speed-chip', function(){
+        setGameSpeed(Number($(this).data('speed')));
+    });
+
+    $('#mBtnSpeedMore').on('click', function(){
+        toggleSpeedModal();
+    });
+
+    speedSheet.on('click', '.m-sheet-backdrop, #mSpeedSheetClose', function(){
+        toggleSpeedModal(false);
+    });
+
+    speedSheet.on('click', '.m-speed-opt', function(){
+        setGameSpeed(Number($(this).data('speed')));
+        toggleSpeedModal(false);
+    });
+
+    $('#mBtnMult').on('click', function(){
+        const cur = getCurrentMultiplier();
+        const next = MULTIPLIERS[(MULTIPLIERS.indexOf(cur) + 1) % MULTIPLIERS.length];
+        applyKeyMultiplier(next);
+    });
+
+    $('#mBtnQueue').on('click', function(){
+        keyMap.q = !keyMap.q;
+        $(this).toggleClass('is-active', keyMap.q);
+    });
+
+    $('#mBtnInfo').on('click', function(){
+        window.evolveMobileInfoMode = !window.evolveMobileInfoMode;
+        $(this).toggleClass('is-active', window.evolveMobileInfoMode);
+        $('body').toggleClass('mobile-info-mode', window.evolveMobileInfoMode);
+        if (!window.evolveMobileInfoMode){
+            clearPopper();
+        }
+    });
+
+    resTicker.on('click', function(){
+        setMobileView('resources');
+    });
+
+    bottomNav.on('click', '.m-nav-btn', function(){
+        const view = $(this).data('view');
+        setMobileView(view);
+    });
+
+    window.addEventListener('evolve-speed-change', (e) => {
+        updateSpeedUI(e.detail.speed);
+    });
+
+    // Keep mobile view synced if user clicks Settings tab inside mainTabs
+    $(document).on('click', '#mainTabs > .tabs li', function(){
+        setTimeout(() => {
+            if (isMobileViewport()){
+                if (global.settings.civTabs === 7 && currentView !== 'settings'){
+                    setMobileView('settings');
+                } else if (global.settings.civTabs !== 7 && currentView === 'settings'){
+                    setMobileView('main');
+                }
+            }
+        }, 30);
+    });
+
+    // Handle Android hardware back button (Capacitor)
+    document.addEventListener('backbutton', function(e){
+        if ($('#mobileSpeedSheet').hasClass('is-open')){
+            e.preventDefault();
+            toggleSpeedModal(false);
+            return;
+        }
+        if ($('#popper').length > 0){
+            e.preventDefault();
+            clearPopper();
+            return;
+        }
+        if (currentView !== 'main'){
+            e.preventDefault();
+            setMobileView('main');
+        }
+    });
+
+    $(window).on('resize orientationchange', function(){
+        updateLayoutOffsets();
+    });
+
+    // Initialize state
+    updateSpeedUI(global.settings.speedMult || 1);
+    setMobileView('main');
+    updateResourceTicker();
+    lastSeenLogCount = $('#msgQueueLog p').length;
+
+    if (tickerTimer) clearInterval(tickerTimer);
+    tickerTimer = setInterval(updateResourceTicker, 500);
+    setTimeout(updateLayoutOffsets, 120);
+}

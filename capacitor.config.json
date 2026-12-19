@@ -1,0 +1,12 @@
+{
+  "appId": "com.evolve.mobile",
+  "appName": "Evolve Mobile",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "backgroundColor": "#1d2021",
+    "allowMixedContent": false
+  }
+}

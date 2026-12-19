@@ -14,32 +14,71 @@ import { astrologySign, astroVal } from './seasons.js';
 import { shipCosts, TPShipDesc } from './truepath.js';
 import { mechCost, mechDesc } from './portal.js';
 
+export function isMobileViewport(){
+    return window.innerWidth <= 900;
+}
+
+export function isMobileInfoMode(){
+    if (window.evolveMobileInfoMode){
+        return true;
+    }
+    return ('ontouchstart' in document.documentElement) && /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) && !!global.settings.touch;
+}
+
 var popperRef = false;
+var lastLongPressTs = 0;
+
+export function wasRecentLongPress(){
+    return (Date.now() - lastLongPressTs) < 550;
+}
+
 export function popover(id,content,opts){
     if (!opts){ opts = {}; }
     if (!opts.hasOwnProperty('elm')){ opts['elm'] = '#'+id; }
     if (!opts.hasOwnProperty('bind')){ opts['bind'] = true; }
     if (!opts.hasOwnProperty('unbind')){ opts['unbind'] = true; }
     if (!opts.hasOwnProperty('placement')){ opts['placement'] = 'bottom'; }
-    if (opts['bind']){
-        $(opts.elm).on(opts['bind_mouse_enter'] ? 'mouseenter' : 'mouseover',function(){
-            if (popperRef || $(`#popper`).length > 0){
-                clearPopper();
-            }
-            let wide = opts['wide'] ? ' wide' : '';
-            let classes = opts['classes'] ? opts['classes'] : `has-background-light has-text-dark pop-desc`;
-            var popper = $(`<div id="popper" class="popper${wide} ${classes}" data-id="${id}"></div>`);
-            if (opts['attach']){
-                $(opts['attach']).append(popper);
-            }
-            else {
-                $(`#main`).append(popper);
-            }
-            if (content){
-                popper.append(typeof content === 'function' ? content({ this: this, popper: popper }) : content);
-            }
 
-            popperRef = Popper.createPopper(opts['self'] ? this : $(opts.elm)[0],
+    const showPopover = function(targetEl){
+        if (popperRef || $(`#popper`).length > 0){
+            clearPopper();
+        }
+        let wide = opts['wide'] ? ' wide' : '';
+        let classes = opts['classes'] ? opts['classes'] : `has-background-light has-text-dark pop-desc`;
+        let mobileSheet = isMobileViewport() ? ' mobile-popper' : '';
+        var popper = $(`<div id="popper" class="popper${wide}${mobileSheet} ${classes}" data-id="${id}"></div>`);
+        if (mobileSheet){
+            let closeBtn = $(`<button type="button" class="mobile-popper-close" aria-label="Close">✕</button>`);
+            closeBtn.on('click touchend', function(ev){
+                ev.preventDefault();
+                ev.stopPropagation();
+                clearPopper();
+                if (opts.hasOwnProperty('out') && typeof opts['out'] === 'function'){
+                    opts['out']({ this: targetEl, popper: $(`#popper`), id: `popper` });
+                }
+            });
+            popper.append(closeBtn);
+            $('body').append(popper);
+        }
+        else if (opts['attach']){
+            $(opts['attach']).append(popper);
+        }
+        else {
+            $(`#main`).append(popper);
+        }
+
+        let contentTarget = popper;
+        if (mobileSheet){
+            contentTarget = $(`<div class="mobile-popper-body"></div>`);
+            popper.append(contentTarget);
+        }
+
+        if (content){
+            contentTarget.append(typeof content === 'function' ? content({ this: targetEl, popper: contentTarget }) : content);
+        }
+
+        if (!mobileSheet){
+            popperRef = Popper.createPopper(opts['self'] ? targetEl : $(opts.elm)[0],
                 document.querySelector(`#popper`),
                 {
                     placement: opts['placement'],
@@ -57,45 +96,97 @@ export function popover(id,content,opts){
                     ],
                 }
             );
+        }
 
-            popper.show();
-            if (opts.hasOwnProperty('in') && typeof opts['in'] === 'function'){
-                opts['in']({ this: this, popper: popper, id: `popper` });
+        popper.show();
+        if (opts.hasOwnProperty('in') && typeof opts['in'] === 'function'){
+            opts['in']({ this: targetEl, popper: contentTarget, id: `popper` });
+        }
+
+        if (eventActive('firework') && global[global.race['cataclysm'] || global.race['orbit_decayed'] ? 'space' : 'city'].firework.on > 0){
+            $(popper).append(`<span class="pyro"><span class="before"></span><span class="after"></span></span>`);
+        }
+    };
+
+    if (opts['bind']){
+        $(opts.elm).on(opts['bind_mouse_enter'] ? 'mouseenter' : 'mouseover', function(e){
+            if (isMobileViewport() && e.originalEvent && e.originalEvent.sourceCapabilities && e.originalEvent.sourceCapabilities.firesTouchEvents){
+                return;
             }
+            if (isMobileViewport() && !isMobileInfoMode()){
+                return;
+            }
+            showPopover(this);
+        });
 
-            if (eventActive('firework') && global[global.race['cataclysm'] || global.race['orbit_decayed'] ? 'space' : 'city'].firework.on > 0){
-                $(popper).append(`<span class="pyro"><span class="before"></span><span class="after"></span></span>`);
+        let pressTimer = null;
+        let startX = 0;
+        let startY = 0;
+
+        $(opts.elm).on('touchstart', function(e){
+            if (!isMobileViewport()){ return; }
+            const touch = e.originalEvent.touches && e.originalEvent.touches[0];
+            if (touch){
+                startX = touch.clientX;
+                startY = touch.clientY;
+            }
+            const selfEl = this;
+            clearTimeout(pressTimer);
+            if (isMobileInfoMode()){
+                return;
+            }
+            pressTimer = setTimeout(function(){
+                lastLongPressTs = Date.now();
+                showPopover(selfEl);
+            }, 380);
+        });
+
+        $(opts.elm).on('touchmove', function(e){
+            if (!pressTimer){ return; }
+            const touch = e.originalEvent.touches && e.originalEvent.touches[0];
+            if (touch && (Math.abs(touch.clientX - startX) > 10 || Math.abs(touch.clientY - startY) > 10)){
+                clearTimeout(pressTimer);
+                pressTimer = null;
+            }
+        });
+
+        $(opts.elm).on('touchend touchcancel', function(){
+            if (pressTimer){
+                clearTimeout(pressTimer);
+                pressTimer = null;
+            }
+        });
+
+        $(opts.elm).on('click', function(e){
+            if (isMobileViewport() && isMobileInfoMode()){
+                e.stopPropagation();
+                showPopover(this);
             }
         });
     }
     if (opts['unbind']){
-        if ('ontouchstart' in document.documentElement && navigator.userAgent.match(/Mobi/ && global.settings.touch) ? true : false){
-            $(opts.elm).on('touchend',function(e){
-                clearPopper();
-                if (opts.hasOwnProperty('out') && typeof opts['out'] === 'function'){
-                    opts['out']({ this: this, popper: $(`#popper`), id: `popper`});
-                }
-            });
-        }
-        else {
-            $(opts.elm).on(opts['bind_mouse_enter'] ? 'mouseleave' : 'mouseout',function(){
-                clearPopper();
-                if (opts.hasOwnProperty('out') && typeof opts['out'] === 'function'){
-                    opts['out']({ this: this, popper: $(`#popper`), id: `popper`});
-                }
-            });
-        }
+        $(opts.elm).on(opts['bind_mouse_enter'] ? 'mouseleave' : 'mouseout',function(){
+            if (isMobileViewport()){
+                return;
+            }
+            clearPopper();
+            if (opts.hasOwnProperty('out') && typeof opts['out'] === 'function'){
+                opts['out']({ this: this, popper: $(`#popper`), id: `popper`});
+            }
+        });
     }
 }
 
-if ('ontouchstart' in document.documentElement && navigator.userAgent.match(/Mobi/ && global.settings.touch) ? true : false){
-    $(document).on('touchend',function(e){
-        if ($(`.popper`).length === 1){
+$(document).on('click touchstart', function(e){
+    if ($('#popper').length > 0 && $(e.target).closest('#popper').length === 0){
+        if (isMobileViewport() && !wasRecentLongPress() && !isMobileInfoMode()){
             clearPopper();
-            return;
         }
-    });
-}
+        else if (isMobileViewport() && isMobileInfoMode() && $(e.target).closest('.action, .resource, .market-item, .job, .special, #topBar, #mobileQuickBar').length === 0){
+            clearPopper();
+        }
+    }
+});
 
 export function clearPopper(id){
     if (id && $(`#popper`).data('id') !== id){
@@ -130,6 +221,7 @@ export function gameLoop(act){
 
                 // Used to calculate resource increase.
                 webWorker.mt = timers.webWorkerMainTimer;
+                webWorker.ticksPerBeat = timers.ticksPerBeat;
 
                 if (webWorker.w){
                     webWorker.w.postMessage({ loop: 'start', period: timers.mainTimer });
@@ -137,6 +229,16 @@ export function gameLoop(act){
                 webWorker.s = true;
             }
     }
+}
+
+export function setGameSpeed(mult){
+    const allowed = Math.max(1, Math.min(100, Number(mult) || 1));
+    global.settings.speedMult = allowed;
+    if (webWorker.s && !global.settings.pause){
+        gameLoop('stop');
+        gameLoop('start');
+    }
+    window.dispatchEvent(new CustomEvent('evolve-speed-change', { detail: { speed: allowed } }));
 }
 
 // Computes the relative to default duration of a single loop (common for all three loop types).
@@ -162,10 +264,23 @@ export function loopTimers(){
     const timeAccelerationFactor = 2;
 
     const aTimeMultiplier = atrack.t > 0 ? 1 / timeAccelerationFactor : 1;
+    const speedMult = Math.max(1, Math.min(100, Number(global.settings.speedMult) || 1));
+    const rawMainTimer = webWorkerMainTimer * aTimeMultiplier;
+    const targetStep = rawMainTimer / speedMult;
+
+    let ticksPerBeat = 1;
+    let mainTimer = Math.ceil(targetStep);
+    if (targetStep < 50){
+        ticksPerBeat = Math.max(1, Math.round(50 / targetStep));
+        mainTimer = Math.max(32, Math.round(targetStep * ticksPerBeat));
+    }
+
     return {
         webWorkerMainTimer,
-        mainTimer: Math.ceil(webWorkerMainTimer * aTimeMultiplier),
-        longTimer: Math.ceil(baseLongTimer * aTimeMultiplier),
+        mainTimer,
+        ticksPerBeat,
+        speedMult,
+        longTimer: Math.ceil((baseLongTimer * aTimeMultiplier) / speedMult),
         baseLongTimer,
         timeAccelerationFactor,
     };

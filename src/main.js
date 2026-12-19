@@ -1,7 +1,7 @@
 import { global, save, seededRandom, webWorker, intervals, keyMap, atrack, resizeGame, breakdown, sizeApproximation, keyMultiplier, power_generated, p_on, support_on, int_on, gal_on, spire_on, set_qlevel, quantum_level, callback_queue, active_rituals } from './vars.js';
 import { loc } from './locale.js';
 import { unlockAchieve, checkAchievements, drawAchieve, alevel, universeAffix, challengeIcon, unlockFeat, checkAdept } from './achieve.js';
-import { gameLoop, vBind, popover, clearPopper, flib, tagEvent, timeCheck, arpaTimeCheck, timeFormat, powerModifier, resetResBuffer, modRes, initMessageQueue, messageQueue, calc_mastery, calcPillar, darkEffect, calcQueueMax, calcRQueueMax, buildQueue, shrineBonusActive, getShrineBonus, eventActive, easterEggBind, trickOrTreatBind, powerGrid, deepClone, addATime, exceededATimeThreshold, loopTimers, calcQuantumLevel, drawPet } from './functions.js';
+import { gameLoop, setGameSpeed, vBind, popover, clearPopper, flib, tagEvent, timeCheck, arpaTimeCheck, timeFormat, powerModifier, resetResBuffer, modRes, initMessageQueue, messageQueue, calc_mastery, calcPillar, darkEffect, calcQueueMax, calcRQueueMax, buildQueue, shrineBonusActive, getShrineBonus, eventActive, easterEggBind, trickOrTreatBind, powerGrid, deepClone, addATime, exceededATimeThreshold, loopTimers, calcQuantumLevel, drawPet } from './functions.js';
 import { races, traits, racialTrait, orbitLength, servantTrait, randomMinorTrait, biomes, planetTraits, shapeShift, fathomCheck, blubberFill, cleanRemoveTrait } from './races.js';
 import { defineResources, resource_values, spatialReasoning, craftCost, plasmidBonus, faithBonus, faithTempleCount, tradeRatio, craftingRatio, crateValue, containerValue, tradeSellPrice, tradeBuyPrice, atomic_mass, supplyValue, galaxyOffers } from './resources.js';
 import { defineJobs, job_desc, loadFoundry, farmerValue, jobName, jobScale, workerScale, limitCraftsmen, loadServants} from './jobs.js';
@@ -22,6 +22,7 @@ import { index, mainVue, initTabs, loadTab } from './index.js';
 import { setWeather, seasonDesc, astrologySign, astroVal } from './seasons.js';
 import { getTopChange } from './wiki/change.js';
 import { enableDebug, updateDebugData } from './debug.js';
+import { initMobileUI } from './mobile.js';
 
 {
     $(document).ready(function() {
@@ -205,6 +206,7 @@ if (global.r_queue.display){
 }
 
 mainVue();
+initMobileUI();
 
 if (global['new']){
     messageQueue(loc('new'), 'warning',false,['progress']);
@@ -584,6 +586,16 @@ vBind({
         pausedesc(){
             return global.settings.pause ? loc('game_play') : loc('game_pause');
         },
+        setSpeed(mult){
+            setGameSpeed(mult);
+        },
+        cycleSpeed(){
+            const speeds = [1, 2, 5, 10, 25, 50, 100];
+            const cur = global.settings.speedMult || 1;
+            const idx = speeds.indexOf(cur);
+            const next = speeds[(idx + 1) % speeds.length];
+            setGameSpeed(next);
+        },
         showPet(){
             return global.race['pet'] ? true : false;
         },
@@ -838,24 +850,48 @@ set_qlevel(calcQuantumLevel(true));
 $('#lbl_city').html('Village');
 
 var loopTick = 0; // Used to synchronize the fast, mid, and long loops to each other
-export function execGameLoops(periods = 1){
-    // Currently there is no smart catch-up mechanism
-    // Limit to 1 minute (12 game days) of simulation per call
-    const maxCatchUp = webWorker.longRatio * 12;
-    periods = Math.min(periods, maxCatchUp); 
+var lastAutoSaveTs = 0;
 
-    while (webWorker.s && periods--){
+function flushSaveNow(){
+    if (!global.race.hasOwnProperty('geck')){
+        global.stats['current'] = Date.now();
+        save.setItem('evolved', LZString.compressToUTF16(JSON.stringify(global)));
+        lastAutoSaveTs = Date.now();
+    }
+}
+
+window.setGameSpeed = setGameSpeed;
+window.getGameSpeed = () => global.settings.speedMult || 1;
+window.evolveFlushSave = flushSaveNow;
+
+document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden'){
+        flushSaveNow();
+    }
+});
+window.addEventListener('pagehide', flushSaveNow);
+
+export function execGameLoops(periods = 1){
+    const ticksPerBeat = webWorker.ticksPerBeat || 1;
+    let totalTicks = periods * ticksPerBeat;
+    // Currently there is no smart catch-up mechanism
+    // Limit to 1 minute (12 game days) or 6 high-speed beats per call
+    const maxCatchUp = Math.max(webWorker.longRatio * 12, ticksPerBeat * 6);
+    totalTicks = Math.min(totalTicks, maxCatchUp);
+
+    while (webWorker.s && totalTicks--){
         ++loopTick;
         const doMid = (loopTick % webWorker.midRatio) === 0;
         const doLong = (loopTick % webWorker.longRatio) === 0;
+        const isFinalTick = (totalTicks === 0);
 
         // Always run a faster loop before a slower loop
-        fastLoop();
+        fastLoop(isFinalTick);
         if (doMid){ midLoop(); }
 
         // Perform callbacks before longLoop, so that any permanent results can be saved during longLoop
         doCallbacks();
-        if (doLong){ longLoop(); }
+        if (doLong){ longLoop(isFinalTick); }
 
         // Overflow prevention
         if (doMid && doLong){ loopTick = 0; }
@@ -879,8 +915,8 @@ resourceAlt();
 
 var firstRun = true;
 var gene_sequence = global.arpa['sequence'] && global.arpa['sequence']['on'] ? global.arpa.sequence.on : 0;
-function fastLoop(){
-    if (!global.race['no_craft']){
+function fastLoop(isFinalTick = true){
+    if (isFinalTick && !global.race['no_craft']){
         $('.craft').each(function(e){
             if (typeof $(this).data('val') === 'number'){
                 $(this).html(sizeApproximation($(this).data('val') * keyMultiplier(),1));
@@ -12818,10 +12854,12 @@ function longLoop(){
         restartNeeded = true;
     }
 
-    // Save game state
+    // Save game state (throttled when running at high speed to avoid mobile jank)
     global.stats['current'] = currentTimestamp;
-    if (!global.race.hasOwnProperty('geck')){
+    const speedMult = global.settings.speedMult || 1;
+    if (!global.race.hasOwnProperty('geck') && (speedMult <= 2 || (currentTimestamp - lastAutoSaveTs) >= 3000)){
         save.setItem('evolved',LZString.compressToUTF16(JSON.stringify(global)));
+        lastAutoSaveTs = currentTimestamp;
     }
 
     if (global.race.species !== 'protoplasm' && (global.stats.days + global.stats.tdays) % 100000 === 99999){
