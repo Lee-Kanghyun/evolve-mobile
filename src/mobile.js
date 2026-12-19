@@ -7,14 +7,17 @@ const QUICK_SPEEDS = [1, 10, 50, 100];
 const MULTIPLIERS = [1, 10, 25, 100];
 
 let currentView = 'main'; // 'main' | 'resources' | 'logs' | 'settings'
+let currentMult = 1;
 let prevNonSettingsTab = 0;
 let lastSeenLogCount = 0;
 let tickerTimer = null;
 
 function applyKeyMultiplier(mult){
+    currentMult = mult;
     keyMap.x10 = (mult === 10);
     keyMap.x25 = (mult === 25);
     keyMap.x100 = (mult === 100);
+    window.evolveMobileMultLock = (mult > 1);
     if (mult > 1){
         global.settings.mKeys = true;
     }
@@ -24,10 +27,7 @@ function applyKeyMultiplier(mult){
 }
 
 function getCurrentMultiplier(){
-    if (keyMap.x100) return 100;
-    if (keyMap.x25) return 25;
-    if (keyMap.x10) return 10;
-    return 1;
+    return currentMult;
 }
 
 function updateSpeedUI(speed){
@@ -280,6 +280,9 @@ export function initMobileUI(){
 
     $('#mBtnQueue').on('click', function(){
         keyMap.q = !keyMap.q;
+        if (keyMap.q){
+            global.settings.qKey = true;
+        }
         $(this).toggleClass('is-active', keyMap.q);
     });
 

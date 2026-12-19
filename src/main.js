@@ -145,6 +145,9 @@ $(document).keyup(function(e){
     });
 });
 $(document).mousemove(function(e){
+    if (window.evolveMobileMultLock || window.innerWidth <= 900){
+        return;
+    }
     e = e || window.event;
     Object.keys(global.settings.keyMap).forEach(function(k){
         switch(global.settings.keyMap[k]){
