@@ -160,6 +160,9 @@ export function popover(id,content,opts){
 
         $(opts.elm).on('click', function(e){
             if (isMobileViewport() && isMobileInfoMode()){
+                if ($(e.target).closest('.special, .on, .off').length > 0){
+                    return;
+                }
                 e.stopPropagation();
                 showPopover(this);
             }

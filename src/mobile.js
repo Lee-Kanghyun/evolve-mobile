@@ -124,6 +124,10 @@ function openInspector({ id, title }){
     stopHoldRepeat();
     activeAction = null;
     inspectorOpen = true;
+    $('.action.is-inspected').removeClass('is-inspected');
+    if (id){
+        $(`#${id}`).addClass('is-inspected');
+    }
     $('#mInspTitle').text(title || '상세 정보');
     $('#mInspCount').hide().text('');
     $('#mInspActBtn').hide();
@@ -155,6 +159,7 @@ function closeInspector(){
     stopHoldRepeat();
     activeAction = null;
     inspectorOpen = false;
+    $('.action.is-inspected').removeClass('is-inspected');
     $('#mobileInspector').removeClass('is-open').removeAttr('data-id');
     $('#mInspBody').empty();
     $('#mInspActBtn').hide();
@@ -310,7 +315,7 @@ function injectSettingsSpeedCard(){
             <div class="m-settings-card-title">시간 배속 설정 (1x ~ 100x)</div>
             <div class="m-settings-speed-grid">${optsHtml}</div>
             <div class="m-settings-tip">
-                팁: 버튼을 길게 누르거나 상단 <strong>ⓘ 설명</strong>을 켜고 탭하면 하단에 상세 패널이 고정됩니다. 패널의 <strong>실행 / 건설</strong> 버튼을 꾹 누르면 빠르게 연타됩니다.
+                팁: 버튼을 탭하면 하단에 상세 패널이 열립니다. 패널의 <strong>실행 / 건설</strong> 버튼을 꾹 누르면 빠르게 연타됩니다. 상단 <strong>⚡ 즉시</strong>를 켜면 탭할 때 바로 실행됩니다.
             </div>
         </div>
     `);
@@ -326,7 +331,7 @@ export function initMobileUI(){
         return;
     }
 
-    window.evolveMobileInfoMode = false;
+    window.evolveMobileInfoMode = true;
     window.evolveRefreshTicker = scheduleImmediateTickerRefresh;
     window.evolveMobileInspector = {
         open: openInspector,
@@ -350,7 +355,7 @@ export function initMobileUI(){
             <div class="m-quick-group m-tool-group">
                 <button type="button" id="mBtnMult" class="m-chip" title="구매 배수 (×1/×10/×25/×100)">×1</button>
                 <button type="button" id="mBtnQueue" class="m-chip" title="대기열 추가 모드 (Q)">Q</button>
-                <button type="button" id="mBtnInfo" class="m-chip m-chip-info" title="설명 보기 모드">ⓘ 설명</button>
+                <button type="button" id="mBtnInfo" class="m-chip m-chip-info" title="켜면 탭할 때 바로 실행">⚡ 즉시</button>
             </div>
         </div>
     `);
@@ -504,9 +509,12 @@ export function initMobileUI(){
     });
 
     $('#mBtnInfo').on('click', function(){
+        // Default: evolveMobileInfoMode = true (tap opens docked panel)
+        // When ⚡ 즉시 is active: evolveMobileInfoMode = false (tap executes immediately)
         window.evolveMobileInfoMode = !window.evolveMobileInfoMode;
-        $(this).toggleClass('is-active', window.evolveMobileInfoMode);
-        $('body').toggleClass('mobile-info-mode', window.evolveMobileInfoMode);
+        const instantOn = !window.evolveMobileInfoMode;
+        $(this).toggleClass('is-active', instantOn);
+        $('body').toggleClass('mobile-instant-mode', instantOn);
     });
 
     resTicker.on('click', function(){
