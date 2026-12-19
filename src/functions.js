@@ -331,6 +331,7 @@ window.exportGame = function exportGame(){
 window.importGame = function importGame(data,utf16){
     let saveState = JSON.parse(utf16 ? LZString.decompressFromUTF16(data) : LZString.decompressFromBase64(data));
     if (saveState && 'evolution' in saveState && 'settings' in saveState && 'stats' in saveState && 'plasmid' in saveState.stats){
+        window.evolveSuppressSave = true;
         if (webWorker.w){
             webWorker.w.terminate();
         }

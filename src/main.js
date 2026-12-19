@@ -856,7 +856,7 @@ var loopTick = 0; // Used to synchronize the fast, mid, and long loops to each o
 var lastAutoSaveTs = 0;
 
 function flushSaveNow(){
-    if (!global.race.hasOwnProperty('geck')){
+    if (!window.evolveSuppressSave && !global.race.hasOwnProperty('geck')){
         global.stats['current'] = Date.now();
         save.setItem('evolved', LZString.compressToUTF16(JSON.stringify(global)));
         lastAutoSaveTs = Date.now();
@@ -872,7 +872,6 @@ document.addEventListener('visibilitychange', () => {
         flushSaveNow();
     }
 });
-window.addEventListener('pagehide', flushSaveNow);
 
 export function execGameLoops(periods = 1){
     const ticksPerBeat = webWorker.ticksPerBeat || 1;

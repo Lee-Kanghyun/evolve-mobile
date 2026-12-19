@@ -238,6 +238,28 @@ function updateLayoutOffsets(){
     updateInspectorHeight();
 }
 
+function formatTickerAmount(val, keepDecimal){
+    const n = Number(val) || 0;
+    const abs = Math.abs(n);
+    if (abs >= 10000){
+        return sizeApproximation(n, 1);
+    }
+    if (keepDecimal){
+        return n.toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+    }
+    return Math.floor(n).toLocaleString();
+}
+
+function formatTickerDiff(diff){
+    const n = Number(diff) || 0;
+    const abs = Math.abs(n);
+    const sign = n > 0 ? '+' : '';
+    if (abs >= 10000){
+        return sign + sizeApproximation(n, 1);
+    }
+    return sign + n.toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+}
+
 function updateResourceTicker(force = false){
     if (!isMobileViewport()){
         return;
@@ -263,19 +285,23 @@ function updateResourceTicker(force = false){
         if (!r || !r.display) continue;
         if (key === global.race.species && r.max <= 0) continue;
         const name = r.name || key;
-        const amt = sizeApproximation(r.amount || 0, 1);
-        const maxStr = (r.max && r.max > 0) ? `/${sizeApproximation(r.max, 0)}` : '';
         const diff = Number(r.diff) || 0;
+        const keepDecimal = (key !== 'RNA' && key !== 'DNA' && (r.rate > 0 || Math.abs(diff) > 0.005 || Math.abs((r.amount || 0) % 1) > 0.001));
+        const amt = formatTickerAmount(r.amount || 0, keepDecimal);
+        const maxStr = (r.max && r.max > 0) ? `/${sizeApproximation(r.max, 0)}` : '';
         let diffClass = '';
         let diffStr = '';
         if (diff > 0.005){
             diffClass = 'pos';
-            diffStr = `+${sizeApproximation(diff, 1)}`;
+            diffStr = formatTickerDiff(diff);
         } else if (diff < -0.005){
             diffClass = 'neg';
-            diffStr = `${sizeApproximation(diff, 1)}`;
+            diffStr = formatTickerDiff(diff);
+        } else if (keepDecimal){
+            diffClass = 'zero';
+            diffStr = '+0.0';
         }
-        items.push(`<span class="m-res-pill" data-res="${key}"><span class="m-res-name">${name}</span><span class="m-res-val">${amt}${maxStr}</span>${diffStr ? `<span class="m-res-diff ${diffClass}">${diffStr}</span>` : ''}</span>`);
+        items.push(`<span class="m-res-pill" data-res="${key}"><span class="m-res-name">${name}</span><span class="m-res-nums"><span class="m-res-val">${amt}${maxStr}</span>${diffStr ? `<span class="m-res-diff ${diffClass}">${diffStr}</span>` : ''}</span></span>`);
         if (items.length >= 10) break;
     }
 
