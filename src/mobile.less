@@ -84,6 +84,7 @@
 // Hide mobile-only chrome on desktop
 .mobile-quick-bar,
 .mobile-res-ticker,
+.mobile-inspector,
 .mobile-bottom-nav {
     display: none;
 }
@@ -407,11 +408,11 @@
         display: none !important;
     }
 
-    // ---- Main Viewport Container ----
+    // ---- Main Viewport Container (automatically shrinks above docked inspector) ----
     #main.main {
         position: fixed !important;
         top: var(--m-top-offset, 106px) !important;
-        bottom: calc(56px + env(safe-area-inset-bottom, 0px)) !important;
+        bottom: calc(56px + env(safe-area-inset-bottom, 0px) + var(--m-inspector-h, 0px)) !important;
         left: 0 !important;
         right: 0 !important;
         margin: 0 !important;
@@ -1099,59 +1100,180 @@
         }
     }
 
-    // ---- Mobile Bottom Sheet Popper (Tooltips) ----
-    #popper.mobile-popper {
-        position: fixed !important;
-        left: 10px !important;
-        right: 10px !important;
-        bottom: calc(64px + env(safe-area-inset-bottom, 0px)) !important;
-        top: auto !important;
-        transform: none !important;
-        width: auto !important;
-        max-width: calc(100vw - 20px) !important;
-        max-height: 54dvh !important;
-        overflow-y: auto !important;
-        z-index: 10020 !important;
-        border-radius: 14px !important;
-        padding: 14px 16px !important;
-        box-shadow: 0 -6px 28px rgba(0, 0, 0, 0.58) !important;
-        border: 1px solid rgba(255, 255, 255, 0.22) !important;
-        font-size: 0.88rem !important;
-        line-height: 1.45 !important;
+    // ---- Persistent Docked Inspector Panel ----
+    #mobileInspector.mobile-inspector {
+        display: none;
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: calc(56px + env(safe-area-inset-bottom, 0px));
+        z-index: 940;
+        max-height: 38dvh;
+        flex-direction: column;
+        background: #232526;
+        color: #ebdbb2;
+        border-top: 2px solid #d79921;
+        box-shadow: 0 -6px 20px rgba(0, 0, 0, 0.45);
 
-        .mobile-popper-close {
-            position: sticky;
-            top: 0;
-            float: right;
-            width: 28px;
-            height: 28px;
-            border-radius: 999px;
-            border: none;
-            background: rgba(0, 0, 0, 0.2);
-            color: inherit;
-            font-size: 0.9rem;
-            font-weight: 700;
-            cursor: pointer;
-            margin-left: 8px;
-            z-index: 3;
+        &.is-open {
+            display: flex !important;
         }
 
-        .touchButton {
-            display: flex !important;
+        .m-insp-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            padding: 8px 10px;
+            background: rgba(0, 0, 0, 0.24);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+            flex-shrink: 0;
+        }
+
+        .m-insp-title-wrap {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            min-width: 0;
+            flex: 1 1 auto;
+        }
+
+        .m-insp-title {
+            font-size: 0.92rem;
+            font-weight: 700;
+            color: #fabd2f;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .m-insp-count {
+            flex-shrink: 0;
+            padding: 1px 7px;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.12);
+            color: #ebdbb2;
+            font-size: 0.78rem;
+            font-weight: 700;
+        }
+
+        .m-insp-actions {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            flex-shrink: 0;
+        }
+
+        .m-insp-act-btn {
+            display: inline-flex;
+            flex-direction: column;
             align-items: center;
             justify-content: center;
-            width: calc(100% - 36px) !important;
-            height: 40px !important;
-            margin: 0 0 10px 0 !important;
-            border-radius: 9px !important;
-            font-weight: 700 !important;
-            font-size: 0.92rem !important;
+            min-width: 92px;
+            height: 38px;
+            padding: 2px 12px;
+            border-radius: 9px;
+            border: 1px solid #fabd2f;
+            background: #d79921;
+            color: #1d2021;
+            cursor: pointer;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: none;
+            transition: transform 60ms ease, background 80ms ease, box-shadow 80ms ease;
+
+            .m-insp-act-label {
+                font-size: 0.82rem;
+                font-weight: 800;
+                line-height: 1.1;
+            }
+
+            .m-insp-act-hint {
+                font-size: 0.64rem;
+                font-weight: 700;
+                opacity: 0.8;
+                line-height: 1.05;
+            }
+
+            &.is-holding {
+                background: #fabd2f;
+                transform: scale(0.95);
+                box-shadow: 0 0 12px rgba(250, 189, 47, 0.65);
+            }
         }
 
-        .costList {
-            margin-top: 8px;
-            padding-top: 8px;
-            border-top: 1px solid rgba(0, 0, 0, 0.14);
+        .m-insp-close {
+            width: 34px;
+            height: 34px;
+            border-radius: 8px;
+            border: 1px solid rgba(255, 255, 255, 0.18);
+            background: rgba(255, 255, 255, 0.08);
+            color: #ebdbb2;
+            font-size: 0.95rem;
+            font-weight: 700;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+        }
+
+        .m-insp-body {
+            flex: 1 1 auto;
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
+            padding: 8px 12px 10px;
+        }
+
+        #popper.mobile-docked-popper {
+            position: static !important;
+            transform: none !important;
+            width: 100% !important;
+            max-width: 100% !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            border: none !important;
+            box-shadow: none !important;
+            background: transparent !important;
+            color: #ebdbb2 !important;
+            font-size: 0.84rem !important;
+            line-height: 1.42 !important;
+
+            .has-text-dark {
+                color: #ebdbb2 !important;
+            }
+
+            .has-text-danger {
+                color: #fb4934 !important;
+                font-weight: 600;
+            }
+
+            .has-text-success {
+                color: #b8bb26 !important;
+            }
+
+            .has-text-warning {
+                color: #fabd2f !important;
+            }
+
+            .has-text-advanced,
+            .has-text-info {
+                color: #83a598 !important;
+            }
+
+            .has-text-label,
+            .has-text-flair,
+            .has-text-special {
+                color: #d3869b !important;
+            }
+
+            .costList {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 4px 12px;
+                margin-top: 6px;
+                padding-top: 6px;
+                border-top: 1px solid rgba(255, 255, 255, 0.12);
+            }
         }
     }
 
@@ -1216,6 +1338,57 @@
             background: #fbf1c7;
             color: #3c3836;
             border-color: rgba(0, 0, 0, 0.15);
+        }
+
+        #mobileInspector.mobile-inspector {
+            background: #f5f1e4;
+            color: #282828;
+            border-top-color: #b57614;
+
+            .m-insp-header {
+                background: rgba(0, 0, 0, 0.05);
+                border-bottom-color: rgba(0, 0, 0, 0.1);
+            }
+
+            .m-insp-title {
+                color: #b57614;
+            }
+
+            .m-insp-count {
+                background: rgba(0, 0, 0, 0.1);
+                color: #282828;
+            }
+
+            .m-insp-close {
+                background: rgba(0, 0, 0, 0.08);
+                border-color: rgba(0, 0, 0, 0.15);
+                color: #282828;
+            }
+
+            #popper.mobile-docked-popper {
+                color: #282828 !important;
+
+                .has-text-dark {
+                    color: #282828 !important;
+                }
+
+                .has-text-danger {
+                    color: #cc241d !important;
+                }
+
+                .has-text-success {
+                    color: #79740e !important;
+                }
+
+                .has-text-advanced,
+                .has-text-info {
+                    color: #076678 !important;
+                }
+
+                .costList {
+                    border-top-color: rgba(0, 0, 0, 0.12);
+                }
+            }
         }
     }
 }

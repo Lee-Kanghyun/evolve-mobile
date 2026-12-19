@@ -11,6 +11,17 @@ let currentMult = 1;
 let prevNonSettingsTab = 0;
 let lastSeenLogCount = 0;
 let tickerTimer = null;
+let lastTickerHtml = '';
+let tickerRafPending = false;
+
+// Docked Inspector state
+let inspectorOpen = false;
+let activeAction = null; // { id, title, count, label, run, refresh }
+let isHolding = false;
+let holdDelayTimer = null;
+let holdRepeatTimer = null;
+let lastTouchTs = 0;
+let inspectorRefreshTimer = null;
 
 function applyKeyMultiplier(mult){
     currentMult = mult;
@@ -50,6 +61,120 @@ function updateSpeedUI(speed){
     });
 }
 
+function stopHoldRepeat(){
+    if (holdDelayTimer){
+        clearTimeout(holdDelayTimer);
+        holdDelayTimer = null;
+    }
+    if (holdRepeatTimer){
+        clearInterval(holdRepeatTimer);
+        holdRepeatTimer = null;
+    }
+    if (isHolding){
+        isHolding = false;
+        $('#mInspActBtn').removeClass('is-holding');
+        updateResourceTicker(true);
+    }
+}
+
+function execCurrentAction(){
+    if (!activeAction || typeof activeAction.run !== 'function'){
+        return false;
+    }
+    const ok = activeAction.run();
+    updateResourceTicker(true);
+    return ok !== false;
+}
+
+function startHoldRepeat(){
+    if (isHolding || !activeAction) return;
+    isHolding = true;
+    $('#mInspActBtn').addClass('is-holding');
+
+    // Immediate first execution with zero delay
+    if (!execCurrentAction()){
+        stopHoldRepeat();
+        return;
+    }
+
+    // After 180ms hold, fire rapid repeat at ~20 clicks/sec (50ms interval)
+    holdDelayTimer = setTimeout(() => {
+        if (!isHolding) return;
+        holdRepeatTimer = setInterval(() => {
+            if (!isHolding || !inspectorOpen || !execCurrentAction()){
+                stopHoldRepeat();
+            }
+        }, 50);
+    }, 180);
+}
+
+function updateInspectorHeight(){
+    if (!isMobileViewport() || !inspectorOpen){
+        document.documentElement.style.setProperty('--m-inspector-h', '0px');
+        $('body').removeClass('has-mobile-inspector');
+        return;
+    }
+    const el = document.getElementById('mobileInspector');
+    const h = el ? Math.ceil(el.getBoundingClientRect().height) : 0;
+    document.documentElement.style.setProperty('--m-inspector-h', `${h}px`);
+    $('body').addClass('has-mobile-inspector');
+}
+
+function openInspector({ id, title }){
+    stopHoldRepeat();
+    activeAction = null;
+    inspectorOpen = true;
+    $('#mInspTitle').text(title || '상세 정보');
+    $('#mInspCount').hide().text('');
+    $('#mInspActBtn').hide();
+    $('#mobileInspector').addClass('is-open').attr('data-id', id || '');
+    requestAnimationFrame(updateInspectorHeight);
+}
+
+function setInspectorActionMeta(meta){
+    if (!inspectorOpen) return;
+    activeAction = meta;
+    if (meta.title){
+        $('#mInspTitle').text(meta.title);
+    }
+    if (meta.count !== null && meta.count !== undefined){
+        $('#mInspCount').text(meta.count).show();
+    } else {
+        $('#mInspCount').hide();
+    }
+    if (typeof meta.run === 'function'){
+        $('#mInspActLabel').text(meta.label || '실행 / 건설');
+        $('#mInspActBtn').show();
+    } else {
+        $('#mInspActBtn').hide();
+    }
+    requestAnimationFrame(updateInspectorHeight);
+}
+
+function closeInspector(){
+    stopHoldRepeat();
+    activeAction = null;
+    inspectorOpen = false;
+    $('#mobileInspector').removeClass('is-open').removeAttr('data-id');
+    $('#mInspBody').empty();
+    $('#mInspActBtn').hide();
+    updateInspectorHeight();
+}
+
+function refreshDockedInspector(){
+    if (!inspectorOpen || isHolding || !activeAction || typeof activeAction.refresh !== 'function'){
+        return;
+    }
+    const bodyEl = document.getElementById('mInspBody');
+    const prevScroll = bodyEl ? bodyEl.scrollTop : 0;
+    try {
+        activeAction.refresh();
+    } catch {}
+    if (bodyEl){
+        bodyEl.scrollTop = prevScroll;
+    }
+}
+
 function setMobileView(view){
     if (view === 'settings'){
         if (global.settings.civTabs !== 7){
@@ -86,13 +211,17 @@ function setMobileView(view){
     const showTicker = (view === 'main');
     $('#mobileResTicker').toggle(showTicker);
 
-    clearPopper();
+    // Keep docked inspector open until user explicitly taps ✕
     updateLayoutOffsets();
+    if (showTicker){
+        updateResourceTicker(true);
+    }
 }
 
 function updateLayoutOffsets(){
     if (!isMobileViewport()){
         document.documentElement.style.removeProperty('--m-top-offset');
+        document.documentElement.style.removeProperty('--m-inspector-h');
         return;
     }
     const topBarH = $('#topBar').outerHeight() || 36;
@@ -101,10 +230,21 @@ function updateLayoutOffsets(){
     const tickerH = tickerVisible ? ($('#mobileResTicker').outerHeight() || 32) : 0;
     document.documentElement.style.setProperty('--m-top-offset', `${topBarH + quickBarH + tickerH}px`);
     document.documentElement.style.setProperty('--m-topbar-h', `${topBarH}px`);
+    updateInspectorHeight();
 }
 
-function updateResourceTicker(){
-    if (!isMobileViewport() || currentView !== 'main'){
+function updateResourceTicker(force = false){
+    if (!isMobileViewport()){
+        return;
+    }
+
+    // Check unread log indicator regardless of view
+    const logCount = $('#msgQueueLog p').length;
+    if (currentView !== 'logs' && logCount > lastSeenLogCount){
+        $('#mLogBadge').show();
+    }
+
+    if (currentView !== 'main'){
         return;
     }
     const ticker = $('#mobileResTicker');
@@ -134,17 +274,23 @@ function updateResourceTicker(){
         if (items.length >= 10) break;
     }
 
-    if (items.length === 0){
-        ticker.html(`<span class="m-res-empty">자원을 모아 문명을 진화시키세요</span>`);
-    } else {
-        ticker.html(items.join(''));
-    }
+    const nextHtml = items.length === 0
+        ? `<span class="m-res-empty">자원을 모아 문명을 진화시키세요</span>`
+        : items.join('');
 
-    // Check unread log indicator
-    const logCount = $('#msgQueueLog p').length;
-    if (currentView !== 'logs' && logCount > lastSeenLogCount){
-        $('#mLogBadge').show();
+    if (force || nextHtml !== lastTickerHtml){
+        lastTickerHtml = nextHtml;
+        ticker.html(nextHtml);
     }
+}
+
+function scheduleImmediateTickerRefresh(){
+    if (tickerRafPending) return;
+    tickerRafPending = true;
+    requestAnimationFrame(() => {
+        tickerRafPending = false;
+        updateResourceTicker(true);
+    });
 }
 
 function toggleSpeedModal(forceState){
@@ -164,7 +310,7 @@ function injectSettingsSpeedCard(){
             <div class="m-settings-card-title">시간 배속 설정 (1x ~ 100x)</div>
             <div class="m-settings-speed-grid">${optsHtml}</div>
             <div class="m-settings-tip">
-                팁: 버튼을 길게 누르거나 상단 <strong>ⓘ 설명</strong>을 켜면 구매하지 않고 상세 정보와 비용을 볼 수 있습니다.
+                팁: 버튼을 길게 누르거나 상단 <strong>ⓘ 설명</strong>을 켜고 탭하면 하단에 상세 패널이 고정됩니다. 패널의 <strong>실행 / 건설</strong> 버튼을 꾹 누르면 빠르게 연타됩니다.
             </div>
         </div>
     `);
@@ -181,6 +327,14 @@ export function initMobileUI(){
     }
 
     window.evolveMobileInfoMode = false;
+    window.evolveRefreshTicker = scheduleImmediateTickerRefresh;
+    window.evolveMobileInspector = {
+        open: openInspector,
+        close: closeInspector,
+        setAction: setInspectorActionMeta,
+        updateHeight: updateInspectorHeight,
+        isOpen: () => inspectorOpen
+    };
 
     // 1. Mobile Quick Control Bar (right under #topBar)
     const speedChips = QUICK_SPEEDS.map(sp =>
@@ -222,7 +376,27 @@ export function initMobileUI(){
         </div>
     `);
 
-    // 4. Bottom Navigation Bar
+    // 4. Persistent Docked Inspector Panel (docked right above bottom nav, never covers buttons)
+    const inspector = $(`
+        <section id="mobileInspector" class="mobile-inspector" aria-label="상세 정보 패널">
+            <div class="m-insp-header">
+                <div class="m-insp-title-wrap">
+                    <span id="mInspTitle" class="m-insp-title">상세 정보</span>
+                    <span id="mInspCount" class="m-insp-count" style="display:none;"></span>
+                </div>
+                <div class="m-insp-actions">
+                    <button type="button" id="mInspActBtn" class="m-insp-act-btn" style="display:none;">
+                        <span id="mInspActLabel" class="m-insp-act-label">실행 / 건설</span>
+                        <span class="m-insp-act-hint">꾹 눌러 연타</span>
+                    </button>
+                    <button type="button" id="mInspClose" class="m-insp-close" aria-label="닫기">✕</button>
+                </div>
+            </div>
+            <div id="mInspBody" class="m-insp-body"></div>
+        </section>
+    `);
+
+    // 5. Bottom Navigation Bar
     const bottomNav = $(`
         <nav id="mobileBottomNav" class="mobile-bottom-nav" aria-label="모바일 메뉴">
             <button type="button" class="m-nav-btn is-active" data-view="main">
@@ -250,11 +424,54 @@ export function initMobileUI(){
     $('#topBar').after(quickBar);
     quickBar.after(resTicker);
     $('body').append(speedSheet);
+    $('body').append(inspector);
     $('body').append(bottomNav);
 
     injectSettingsSpeedCard();
 
-    // Event bindings
+    // Observe inspector height changes so #main always docks cleanly above it
+    if (typeof ResizeObserver !== 'undefined'){
+        const ro = new ResizeObserver(() => {
+            if (inspectorOpen) updateInspectorHeight();
+        });
+        ro.observe(inspector[0]);
+    }
+
+    // Inspector Close (✕) — the ONLY way user closes the panel manually
+    $('#mInspClose').on('click', function(e){
+        e.preventDefault();
+        e.stopPropagation();
+        clearPopper();
+    });
+
+    // Inspector Action Button — Hold to Rapid Repeat!
+    const actBtn = $('#mInspActBtn');
+    actBtn.on('touchstart', function(e){
+        e.preventDefault();
+        e.stopPropagation();
+        lastTouchTs = Date.now();
+        startHoldRepeat();
+    });
+    actBtn.on('touchend touchcancel', function(e){
+        e.preventDefault();
+        e.stopPropagation();
+        stopHoldRepeat();
+    });
+    actBtn.on('mousedown', function(e){
+        if ((Date.now() - lastTouchTs) < 600) return;
+        e.preventDefault();
+        e.stopPropagation();
+        startHoldRepeat();
+    });
+    actBtn.on('mouseup mouseleave', function(){
+        stopHoldRepeat();
+    });
+    actBtn.on('contextmenu', function(e){
+        e.preventDefault();
+    });
+    $(window).on('blur', stopHoldRepeat);
+
+    // Quick Bar event bindings
     quickBar.on('click', '.m-speed-chip', function(){
         setGameSpeed(Number($(this).data('speed')));
     });
@@ -290,9 +507,6 @@ export function initMobileUI(){
         window.evolveMobileInfoMode = !window.evolveMobileInfoMode;
         $(this).toggleClass('is-active', window.evolveMobileInfoMode);
         $('body').toggleClass('mobile-info-mode', window.evolveMobileInfoMode);
-        if (!window.evolveMobileInfoMode){
-            clearPopper();
-        }
     });
 
     resTicker.on('click', function(){
@@ -328,7 +542,7 @@ export function initMobileUI(){
             toggleSpeedModal(false);
             return;
         }
-        if ($('#popper').length > 0){
+        if (inspectorOpen){
             e.preventDefault();
             clearPopper();
             return;
@@ -346,10 +560,16 @@ export function initMobileUI(){
     // Initialize state
     updateSpeedUI(global.settings.speedMult || 1);
     setMobileView('main');
-    updateResourceTicker();
+    updateResourceTicker(true);
     lastSeenLogCount = $('#msgQueueLog p').length;
 
+    // Fast 100ms ticker sync (diff-checked) so resource counts update smoothly with zero lag
     if (tickerTimer) clearInterval(tickerTimer);
-    tickerTimer = setInterval(updateResourceTicker, 500);
+    tickerTimer = setInterval(() => updateResourceTicker(false), 100);
+
+    // Live-refresh docked inspector cost/timers every 400ms
+    if (inspectorRefreshTimer) clearInterval(inspectorRefreshTimer);
+    inspectorRefreshTimer = setInterval(refreshDockedInspector, 400);
+
     setTimeout(updateLayoutOffsets, 120);
 }
