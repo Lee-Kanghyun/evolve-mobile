@@ -239,9 +239,15 @@ export function setGameSpeed(mult){
         const allowed = Math.max(1, Math.min(100, Number(mult) || 1));
         global.settings.speedMult = allowed;
     }
-    if (webWorker.s && !global.settings.pause){
+    if (webWorker.s){
+        if (global.settings.pause){
+            // longLoop would have recorded this before stopping the paused loop
+            global.stats.current = Date.now();
+        }
         gameLoop('stop');
-        gameLoop('start');
+        if (!global.settings.pause){
+            gameLoop('start');
+        }
     }
     window.dispatchEvent(new CustomEvent('evolve-speed-change', {
         detail: { speed: global.settings.speedMult, enabled: !!global.settings.speedEnabled }
@@ -253,9 +259,15 @@ export function setSpeedEnabled(enabled){
     if (!global.settings.speedEnabled){
         global.settings.speedMult = 1;
     }
-    if (webWorker.s && !global.settings.pause){
+    if (webWorker.s){
+        if (global.settings.pause){
+            // longLoop would have recorded this before stopping the paused loop
+            global.stats.current = Date.now();
+        }
         gameLoop('stop');
-        gameLoop('start');
+        if (!global.settings.pause){
+            gameLoop('start');
+        }
     }
     window.dispatchEvent(new CustomEvent('evolve-speed-change', {
         detail: { speed: global.settings.speedMult || 1, enabled: !!global.settings.speedEnabled }
