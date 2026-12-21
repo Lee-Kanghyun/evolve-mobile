@@ -19,8 +19,8 @@ export function isMobileViewport(){
 }
 
 export function isMobileInfoMode(){
-    if (window.evolveMobileInfoMode){
-        return true;
+    if (typeof window.evolveMobileInfoMode === 'boolean'){
+        return window.evolveMobileInfoMode;
     }
     return ('ontouchstart' in document.documentElement) && /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) && !!global.settings.touch;
 }
