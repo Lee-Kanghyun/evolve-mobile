@@ -460,12 +460,16 @@ export function initMobileUI(){
 
     injectSettingsSpeedCard();
 
-    // Observe inspector height changes so #main always docks cleanly above it
+    // Observe top bars & inspector height changes so #main always fits cleanly with zero overlap
     if (typeof ResizeObserver !== 'undefined'){
         const ro = new ResizeObserver(() => {
-            if (inspectorOpen) updateInspectorHeight();
+            updateLayoutOffsets();
         });
         ro.observe(inspector[0]);
+        const tb = document.getElementById('topBar');
+        if (tb) ro.observe(tb);
+        ro.observe(quickBar[0]);
+        ro.observe(resTicker[0]);
     }
 
     // Inspector Close (✕) — the ONLY way user closes the panel manually

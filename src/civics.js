@@ -1,6 +1,6 @@
 import { global, seededRandom, keyMultiplier, sizeApproximation, p_on } from './vars.js';
 import { loc } from './locale.js';
-import { calcPrestige, clearElement, popover, clearPopper, vBind, timeFormat, modRes, messageQueue, genCivName, darkEffect, eventActive, easterEgg, trickOrTreat } from './functions.js';
+import { calcPrestige, clearElement, popover, clearPopper, vBind, timeFormat, modRes, messageQueue, genCivName, darkEffect, eventActive, easterEgg, trickOrTreat, isMobileViewport } from './functions.js';
 import { universeAffix } from './achieve.js';
 import { races, racialTrait, traits, planetTraits, biomes, fathomCheck, blubberFill } from './races.js';
 import { defineGovernor, govActive } from './governor.js';
@@ -314,6 +314,7 @@ function government(govern){
         },
         methods: {
             trigModal(){
+                clearPopper();
                 this.$buefy.modal.open({
                     parent: this,
                     component: modal
@@ -385,38 +386,51 @@ function drawGovModal(){
     $('#modalBox').append(body);
 
     if (global.tech['govern']){
+        const isMob = isMobileViewport();
+        const addGovBtn = (govType, labelText) => {
+            if (!isMob){
+                body.append($(`<button class="button gap" data-gov="${govType}" @click="setGov('${govType}')">${labelText}</button>`));
+                return;
+            }
+            let effectType = global.tech['unify'] && global.tech['unify'] >= 2 && govType === 'federation' ? 'federation_alt' : govType;
+            if (effectType === 'theocracy' && global.genes['ancients'] && global.genes['ancients'] >= 2 && global.civic.priest.display){
+                effectType = 'theocracy_alt';
+            }
+            body.append($(`<button class="button gap m-gov-card" data-gov="${govType}" @click="setGov('${govType}')"><span class="m-gov-title">${labelText}</span><span class="m-gov-desc">${govDescription(govType)}</span><span class="m-gov-eff has-text-advanced">${government_desc(effectType)}</span></button>`));
+        };
+
         if (global.civic.govern.type !== 'autocracy'){
-            body.append($(`<button class="button gap" data-gov="autocracy" @click="setGov('autocracy')">${loc(`govern_autocracy`)}</button>`));
+            addGovBtn('autocracy', loc(`govern_autocracy`));
         }
         if (global.civic.govern.type !== 'democracy' && !global.race['warlord']){
-            body.append($(`<button class="button gap" data-gov="democracy" @click="setGov('democracy')">${global.race.universe === 'evil' ? loc(`govern_managed_democracy`) : loc(`govern_democracy`)}</button>`));
+            addGovBtn('democracy', global.race.universe === 'evil' ? loc(`govern_managed_democracy`) : loc(`govern_democracy`));
         }
         if (global.civic.govern.type !== 'oligarchy' && !global.race['warlord']){
-            body.append($(`<button class="button gap" data-gov="oligarchy" @click="setGov('oligarchy')">${loc(`govern_oligarchy`)}</button>`));
+            addGovBtn('oligarchy', loc(`govern_oligarchy`));
         }
         if (global.tech['gov_theo'] && global.civic.govern.type !== 'theocracy' && !global.race['warlord']){
-            body.append($(`<button class="button gap" data-gov="theocracy" @click="setGov('theocracy')">${loc(`govern_theocracy`)}</button>`));
+            addGovBtn('theocracy', loc(`govern_theocracy`));
         }
         if (global.tech['govern'] >= 2 && global.civic.govern.type !== 'republic' && !global.race['warlord']){
-            body.append($(`<button class="button gap" data-gov="republic" @click="setGov('republic')">${loc(`govern_republic`)}</button>`));
+            addGovBtn('republic', loc(`govern_republic`));
         }
         if (global.tech['gov_soc'] && global.civic.govern.type !== 'socialist' && !global.race['warlord']){
-            body.append($(`<button class="button gap" data-gov="socialist" @click="setGov('socialist')">${loc(`govern_socialist`)}</button>`));
+            addGovBtn('socialist', loc(`govern_socialist`));
         }
         if (global.tech['gov_corp'] && global.civic.govern.type !== 'corpocracy' && !global.race['warlord']){
-            body.append($(`<button class="button gap" data-gov="corpocracy" @click="setGov('corpocracy')">${loc(`govern_corpocracy`)}</button>`));
+            addGovBtn('corpocracy', loc(`govern_corpocracy`));
         }
         if (global.tech['govern'] >= 3 && global.civic.govern.type !== 'technocracy' && !global.race['warlord']){
-            body.append($(`<button class="button gap" data-gov="technocracy" @click="setGov('technocracy')">${loc(`govern_technocracy`)}</button>`));
+            addGovBtn('technocracy', loc(`govern_technocracy`));
         }
         if (global.tech['gov_fed'] && global.civic.govern.type !== 'federation' && !global.race['warlord']){
-            body.append($(`<button class="button gap" data-gov="federation" @click="setGov('federation')">${loc(`govern_federation`)}</button>`));
+            addGovBtn('federation', loc(`govern_federation`));
         }
         if (global.tech['gov_mage'] && global.civic.govern.type !== 'magocracy'){
-            body.append($(`<button class="button gap" data-gov="magocracy" @click="setGov('magocracy')">${loc(`govern_magocracy`)}</button>`));
+            addGovBtn('magocracy', loc(`govern_magocracy`));
         }
         if (global.race['wish'] && global.race['wishStats'] && global.race.wishStats.gov && global.civic.govern.type !== 'dictator'){
-            body.append($(`<button class="button gap" data-gov="dictator" @click="setGov('dictator')">${loc(`govern_dictator`)}</button>`));
+            addGovBtn('dictator', loc(`govern_dictator`));
         }
     }
 
@@ -470,20 +484,22 @@ function drawGovModal(){
         }
     });
 
-    popover('GovPop', function(obj){
-            let govType = $(obj.this).data('gov');
-            let effectType = global.tech['unify'] && global.tech['unify'] >= 2 && govType === 'federation' ? 'federation_alt' : govType;
-            if (effectType === 'theocracy' && global.genes['ancients'] && global.genes['ancients'] >= 2 && global.civic.priest.display){
-                effectType = 'theocracy_alt';
+    if (!isMobileViewport()){
+        popover('GovPop', function(obj){
+                let govType = $(obj.this).data('gov');
+                let effectType = global.tech['unify'] && global.tech['unify'] >= 2 && govType === 'federation' ? 'federation_alt' : govType;
+                if (effectType === 'theocracy' && global.genes['ancients'] && global.genes['ancients'] >= 2 && global.civic.priest.display){
+                    effectType = 'theocracy_alt';
+                }
+                return $(`<div>${govDescription(govType)}</div><div class="has-text-advanced">${government_desc(effectType)}</div>`);
+            },
+            {
+                elm: `#govModal button`,
+                self: true,
+                classes: `has-background-light has-text-dark`
             }
-            return $(`<div>${govDescription(govType)}</div><div class="has-text-advanced">${government_desc(effectType)}</div>`);
-        },
-        {
-            elm: `#govModal button`,
-            self: true,
-            classes: `has-background-light has-text-dark`
-        }
-    );
+        );
+    }
 }
 
 export function foreignGov(){
