@@ -233,13 +233,33 @@ export function gameLoop(act){
 }
 
 export function setGameSpeed(mult){
-    const allowed = Math.max(1, Math.min(100, Number(mult) || 1));
-    global.settings.speedMult = allowed;
+    if (!global.settings.speedEnabled){
+        global.settings.speedMult = 1;
+    } else {
+        const allowed = Math.max(1, Math.min(100, Number(mult) || 1));
+        global.settings.speedMult = allowed;
+    }
     if (webWorker.s && !global.settings.pause){
         gameLoop('stop');
         gameLoop('start');
     }
-    window.dispatchEvent(new CustomEvent('evolve-speed-change', { detail: { speed: allowed } }));
+    window.dispatchEvent(new CustomEvent('evolve-speed-change', {
+        detail: { speed: global.settings.speedMult, enabled: !!global.settings.speedEnabled }
+    }));
+}
+
+export function setSpeedEnabled(enabled){
+    global.settings.speedEnabled = !!enabled;
+    if (!global.settings.speedEnabled){
+        global.settings.speedMult = 1;
+    }
+    if (webWorker.s && !global.settings.pause){
+        gameLoop('stop');
+        gameLoop('start');
+    }
+    window.dispatchEvent(new CustomEvent('evolve-speed-change', {
+        detail: { speed: global.settings.speedMult || 1, enabled: !!global.settings.speedEnabled }
+    }));
 }
 
 // Computes the relative to default duration of a single loop (common for all three loop types).
@@ -265,7 +285,7 @@ export function loopTimers(){
     const timeAccelerationFactor = 2;
 
     const aTimeMultiplier = atrack.t > 0 ? 1 / timeAccelerationFactor : 1;
-    const speedMult = Math.max(1, Math.min(100, Number(global.settings.speedMult) || 1));
+    const speedMult = global.settings.speedEnabled ? Math.max(1, Math.min(100, Number(global.settings.speedMult) || 1)) : 1;
     const rawMainTimer = webWorkerMainTimer * aTimeMultiplier;
     const targetStep = rawMainTimer / speedMult;
 

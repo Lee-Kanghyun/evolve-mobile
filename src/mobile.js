@@ -1,5 +1,5 @@
 import { global, keyMap, sizeApproximation } from './vars.js';
-import { setGameSpeed, clearPopper, isMobileViewport } from './functions.js';
+import { setGameSpeed, setSpeedEnabled, clearPopper, isMobileViewport } from './functions.js';
 import { loadTab } from './index.js';
 
 const SPEEDS = [1, 2, 5, 10, 25, 50, 100];
@@ -41,8 +41,21 @@ function getCurrentMultiplier(){
     return currentMult;
 }
 
-function updateSpeedUI(speed){
-    const s = Number(speed) || 1;
+function updateSpeedUI(speed, enabled){
+    const isOn = typeof enabled === 'boolean' ? enabled : !!global.settings.speedEnabled;
+    const s = isOn ? (Number(speed) || 1) : 1;
+
+    $('#mobileQuickBar .m-speed-group').toggle(isOn);
+    $('#mobileQuickBar').toggleClass('speed-disabled', !isOn);
+    $('#settingsSpeedGridWrap').toggle(isOn);
+    $('#mSpeedOffHint').toggle(!isOn);
+    $('#mSpeedEnableToggle').prop('checked', isOn);
+    $('#mSpeedEnableLabel').text(isOn ? 'ON' : 'OFF').toggleClass('is-on', isOn);
+
+    if (!isOn){
+        toggleSpeedModal(false);
+    }
+
     $('#mobileQuickBar .m-speed-chip').each(function(){
         const val = Number($(this).data('speed'));
         $(this).toggleClass('is-active', val === s);
@@ -338,14 +351,29 @@ function injectSettingsSpeedCard(){
     const optsHtml = SPEEDS.map(sp => `<button type="button" class="m-speed-opt" data-speed="${sp}">${sp}x</button>`).join('');
     const card = $(`
         <div id="settingsSpeedCard" class="m-settings-card">
-            <div class="m-settings-card-title">시간 배속 설정 (1x ~ 100x)</div>
-            <div class="m-settings-speed-grid">${optsHtml}</div>
+            <div class="m-settings-card-head">
+                <div class="m-settings-card-title">시간 배속기 (1x ~ 100x)</div>
+                <label class="m-toggle-wrap">
+                    <span id="mSpeedEnableLabel" class="m-toggle-text">OFF</span>
+                    <input type="checkbox" id="mSpeedEnableToggle" class="m-toggle-input" />
+                    <span class="m-toggle-slider"></span>
+                </label>
+            </div>
+            <div id="settingsSpeedGridWrap" style="display:none;">
+                <div class="m-settings-speed-grid">${optsHtml}</div>
+            </div>
+            <div id="mSpeedOffHint" class="m-settings-off-hint">
+                배속기를 켜면 상단 바에 1x~100x 시간 배속 버튼이 표시됩니다. (기본값: 꺼짐)
+            </div>
             <div class="m-settings-tip">
                 팁: 버튼을 탭하면 하단에 상세 패널이 열립니다. 패널의 <strong>실행 / 건설</strong> 버튼을 꾹 누르면 빠르게 연타됩니다. 상단 <strong>⚡ 즉시</strong>를 켜면 탭할 때 바로 실행됩니다.
             </div>
         </div>
     `);
     settingsEl.prepend(card);
+    card.on('change', '#mSpeedEnableToggle', function(){
+        setSpeedEnabled(this.checked);
+    });
     card.on('click', '.m-speed-opt', function(){
         const sp = Number($(this).data('speed'));
         setGameSpeed(sp);
@@ -358,6 +386,7 @@ export function initMobileUI(){
     }
 
     window.evolveMobileInfoMode = true;
+    window.setSpeedEnabled = setSpeedEnabled;
     window.evolveRefreshTicker = scheduleImmediateTickerRefresh;
     window.evolveMobileInspector = {
         open: openInspector,
@@ -557,7 +586,7 @@ export function initMobileUI(){
     });
 
     window.addEventListener('evolve-speed-change', (e) => {
-        updateSpeedUI(e.detail.speed);
+        updateSpeedUI(e.detail.speed, e.detail.enabled);
     });
 
     // Keep mobile view synced if user clicks Settings tab inside mainTabs
@@ -596,7 +625,7 @@ export function initMobileUI(){
     });
 
     // Initialize state
-    updateSpeedUI(global.settings.speedMult || 1);
+    updateSpeedUI(global.settings.speedMult || 1, !!global.settings.speedEnabled);
     setMobileView('main');
     updateResourceTicker(true);
     lastSeenLogCount = $('#msgQueueLog p').length;

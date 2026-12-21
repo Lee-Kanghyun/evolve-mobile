@@ -1314,6 +1314,7 @@ if (!global['settings']){
         cLabels: true,
         theme: 'gruvboxDark',
         locale: 'ko-KR',
+        speedEnabled: false,
         speedMult: 1,
         icon: 'star'
     };
@@ -1491,8 +1492,14 @@ if (!global.settings['showAchieve']){
 if (!global.settings['locale']){
     global.settings['locale'] = 'ko-KR';
 }
+if (typeof global.settings.speedEnabled === 'undefined'){
+    global.settings['speedEnabled'] = false;
+}
 if (!global.settings['speedMult'] || global.settings.speedMult < 1 || global.settings.speedMult > 100){
     global.settings['speedMult'] = 1;
+}
+if (!global.settings.speedEnabled){
+    global.settings.speedMult = 1;
 }
 if (typeof global.settings.pause === 'undefined'){
     global.settings['pause'] = false;

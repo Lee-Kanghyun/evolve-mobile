@@ -38,10 +38,78 @@
     background: rgba(255, 255, 255, 0.05);
     border: 1px solid rgba(255, 255, 255, 0.14);
 
+    .m-settings-card-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        margin-bottom: 0.6rem;
+    }
+
     .m-settings-card-title {
         font-weight: 700;
         font-size: 0.95rem;
-        margin-bottom: 0.6rem;
+        margin-bottom: 0;
+    }
+
+    .m-toggle-wrap {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        cursor: pointer;
+        user-select: none;
+    }
+
+    .m-toggle-text {
+        font-size: 0.78rem;
+        font-weight: 800;
+        opacity: 0.65;
+
+        &.is-on {
+            color: #fabd2f;
+            opacity: 1;
+        }
+    }
+
+    .m-toggle-input {
+        display: none;
+    }
+
+    .m-toggle-slider {
+        position: relative;
+        width: 44px;
+        height: 24px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.2);
+        transition: background 150ms ease;
+
+        &::after {
+            content: "";
+            position: absolute;
+            top: 3px;
+            left: 3px;
+            width: 18px;
+            height: 18px;
+            border-radius: 50%;
+            background: #ffffff;
+            transition: transform 150ms ease;
+        }
+    }
+
+    .m-toggle-input:checked + .m-toggle-slider {
+        background: #d79921;
+
+        &::after {
+            transform: translateX(20px);
+        }
+    }
+
+    .m-settings-off-hint {
+        font-size: 0.8rem;
+        opacity: 0.78;
+        margin-bottom: 0.45rem;
+        line-height: 1.4;
+        word-break: keep-all;
     }
 
     .m-settings-speed-grid {
@@ -301,6 +369,10 @@
 
         &::-webkit-scrollbar {
             display: none;
+        }
+
+        &.speed-disabled {
+            justify-content: flex-end;
         }
 
         .m-quick-group {
