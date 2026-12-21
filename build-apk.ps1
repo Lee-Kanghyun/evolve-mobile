@@ -2,6 +2,7 @@ $ErrorActionPreference = 'Stop'
 
 $jdkDir = "$env:LOCALAPPDATA\Android\jdk-17"
 $sdkDir = "$env:LOCALAPPDATA\Android\Sdk"
+$keyMetaPath = "$env:LOCALAPPDATA\Android\keys\evolve-release.json"
 
 if (-not (Test-Path "$jdkDir\bin\java.exe")) {
     throw "JDK 17 not found at $jdkDir"
@@ -30,18 +31,32 @@ if ($LASTEXITCODE -ne 0) { throw "Capacitor sync failed" }
 $escapedSdk = $sdkDir.Replace('\', '\\')
 Set-Content -Path "android\local.properties" -Value "sdk.dir=$escapedSdk" -Encoding ASCII
 
-Write-Host "=== 3. Building Debug APK via Gradle ===" -ForegroundColor Cyan
+$useRelease = Test-Path $keyMetaPath
+if ($useRelease) {
+    $meta = Get-Content $keyMetaPath -Raw | ConvertFrom-Json
+    $env:ANDROID_KEYSTORE_PATH = $meta.keystorePath
+    $env:ANDROID_KEYSTORE_PASSWORD = $meta.storePassword
+    $env:ANDROID_KEY_ALIAS = $meta.alias
+    $env:ANDROID_KEY_PASSWORD = $meta.keyPassword
+    Write-Host "=== 3. Building Signed Release APK via Gradle ===" -ForegroundColor Cyan
+    $gradleTask = "assembleRelease"
+    $apkSrc = "android\app\build\outputs\apk\release\app-release.apk"
+} else {
+    Write-Host "=== 3. Building Debug APK via Gradle (no release keystore found) ===" -ForegroundColor Yellow
+    $gradleTask = "assembleDebug"
+    $apkSrc = "android\app\build\outputs\apk\debug\app-debug.apk"
+}
+
 Push-Location android
 try {
-    & .\gradlew.bat assembleDebug --no-daemon
+    & .\gradlew.bat $gradleTask --no-daemon
     if ($LASTEXITCODE -ne 0) { throw "Gradle build failed" }
 } finally {
     Pop-Location
 }
 
-$apkSrc = "android\app\build\outputs\apk\debug\app-debug.apk"
 $apkDst = "Evolve-Mobile.apk"
 Copy-Item -Path $apkSrc -Destination $apkDst -Force
 
 $sizeMB = [Math]::Round((Get-Item $apkDst).Length / 1MB, 2)
-Write-Host "=== SUCCESS! Built $apkDst ($sizeMB MB) ===" -ForegroundColor Green
+Write-Host "=== SUCCESS! Built $apkDst ($sizeMB MB) [$gradleTask] ===" -ForegroundColor Green

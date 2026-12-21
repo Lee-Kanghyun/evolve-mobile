@@ -1,6 +1,10 @@
 *~
 *#
 .*
+!.gitignore
+!.gitattributes
+!.github/
+!.github/**
 update.*.json
 strings/last-strings.json
 node_modules/*
@@ -17,3 +21,8 @@ android/capacitor-cordova-android-plugins/build/
 android/app/src/main/assets/public/
 android/app/src/main/assets/capacitor.config.json
 android/app/src/main/assets/capacitor.plugins.json
+*.keystore
+*.jks
+keystore.properties
+*.env
+

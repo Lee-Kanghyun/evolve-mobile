@@ -18,7 +18,9 @@
   - `설정` 탭 상단의 **시간 배속기** 스위치를 켜면 `1x ~ 100x` 배속 기능을 사용할 수 있습니다.
 - **완전 오프라인 동작**: 외부 CDN 스크립트를 모두 로컬 `lib/`에 번들링했습니다.
 
-## APK 로컬 빌드 (Windows)
+## APK 빌드 및 자동 릴리즈
+- **GitHub Actions 자동 릴리즈**: PR 머지 후 `v*` 태그(예: `v1.4.10-mobile.9`)를 푸시하거나 **Actions → Build & Release Android APK → Run workflow**를 실행하면 항상 동일한 Release 키로 서명된 `Evolve-Mobile.apk`가 자동으로 Releases에 업로드됩니다.
+- **로컬 빌드 (Windows)**:
 ```powershell
 npm install
 npm run mobile:apk

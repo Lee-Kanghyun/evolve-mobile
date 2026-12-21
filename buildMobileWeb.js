@@ -4,7 +4,8 @@ const { execSync } = require('child_process');
 
 console.log('1) Building Evolve JS & CSS...');
 execSync('npm run evolve', { stdio: 'inherit' });
-execSync('npm run evolve-less-win', { stdio: 'inherit' });
+const lessCmd = process.platform === 'win32' ? 'npm run evolve-less-win' : 'npm run evolve-less';
+execSync(lessCmd, { stdio: 'inherit' });
 
 const wwwDir = path.join(__dirname, 'www');
 console.log('2) Preparing www/ bundle...');
