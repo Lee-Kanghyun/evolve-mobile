@@ -204,7 +204,7 @@ function setMobileView(view){
         }
     } else if (view === 'main' && global.settings.civTabs === 7){
         let fallback = prevNonSettingsTab;
-        if (fallback === 7 || fallback === undefined){
+        if (fallback === 7 || fallback === undefined || (fallback === 0 && global.settings.showCiv && !global.settings.showEvolve)){
             fallback = global.settings.showCiv ? 1 : 0;
         }
         global.settings.civTabs = fallback;
@@ -626,6 +626,11 @@ export function initMobileUI(){
 
     // Initialize state
     updateSpeedUI(global.settings.speedMult || 1, !!global.settings.speedEnabled);
+    // Settings (7) or the hidden evolution tab (0) can't be the play tab after reload
+    const hiddenEvolveTab = global.settings.civTabs === 0 && global.settings.showCiv && !global.settings.showEvolve;
+    if (global.settings.civTabs === 7 || hiddenEvolveTab){
+        global.settings.civTabs = global.settings.showCiv ? 1 : 0;
+    }
     setMobileView('main');
     updateResourceTicker(true);
     lastSeenLogCount = $('#msgQueueLog p').length;
