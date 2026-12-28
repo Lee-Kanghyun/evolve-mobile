@@ -857,7 +857,9 @@ var lastAutoSaveTs = 0;
 
 function flushSaveNow(){
     if (!window.evolveSuppressSave && !global.race.hasOwnProperty('geck')){
-        global.stats['current'] = Date.now();
+        if (!global.settings.pause || !global.stats.hasOwnProperty('current')){
+            global.stats['current'] = Date.now();
+        }
         save.setItem('evolved', LZString.compressToUTF16(JSON.stringify(global)));
         lastAutoSaveTs = Date.now();
     }
